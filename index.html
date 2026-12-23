@@ -115,6 +115,7 @@ button:active{transform:scale(.96)}
 </div>
 
 <script>
+
 const gems=["💎","🔴","🟢","🟡","🔵","🟣"];
 const size=8;
 const targets=[500,800,1100,1500,2000];
@@ -125,53 +126,82 @@ let score=0,moves=25,level=1;
 let selected=null,busy=false,sound=true;
 let unlocked=Number(localStorage.getItem("tf_unlocked")||1);
 let audio=null;
+let gameId=0;
+
+function randomGem(){
+ return gems[Math.floor(Math.random()*gems.length)];
+}
 
 function playTone(freq=500){
  if(!sound)return;
  try{
   audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==="suspended")audio.resume();
   const osc=audio.createOscillator();
   const gain=audio.createGain();
   osc.frequency.value=freq;
-  gain.gain.value=.045;
-  osc.connect(gain);gain.connect(audio.destination);
-  osc.start();gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.15);
-  osc.stop(audio.currentTime+.15);
+  gain.gain.value=.035;
+  osc.connect(gain);
+  gain.connect(audio.destination);
+  osc.start();
+  gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.12);
+  osc.stop(audio.currentTime+.12);
  }catch(e){}
 }
-function randomGem(){return gems[Math.floor(Math.random()*gems.length)]}
 
 function findMatches(){
- let found=new Set();
+ const found=new Set();
+
  for(let r=0;r<size;r++){
   for(let c=0;c<size-2;c++){
-   if(board[r][c]&&board[r][c]===board[r][c+1]&&board[r][c]===board[r][c+2]){
+   if(board[r][c] &&
+      board[r][c]===board[r][c+1] &&
+      board[r][c]===board[r][c+2]){
     let k=c;
-    while(k<size&&board[r][k]===board[r][c])found.add(r+","+k++);
+    while(k<size && board[r][k]===board[r][c]){
+     found.add(r+","+k++);
+    }
    }
   }
  }
+
  for(let c=0;c<size;c++){
   for(let r=0;r<size-2;r++){
-   if(board[r][c]&&board[r][c]===board[r+1][c]&&board[r][c]===board[r+2][c]){
+   if(board[r][c] &&
+      board[r][c]===board[r+1][c] &&
+      board[r][c]===board[r+2][c]){
     let k=r;
-    while(k<size&&board[k][c]===board[r][c])found.add(k+","+c);
+    while(k<size && board[k][c]===board[r][c]){
+     found.add(k+","+c);
+    }
    }
   }
  }
+
  return [...found].map(x=>x.split(",").map(Number));
 }
 
 function startLevel(n){
+ gameId++;
  level=Math.min(5,Math.max(1,n));
- score=0;moves=moveLimits[level-1];
- selected=null;busy=false;
- board=Array.from({length:size},()=>Array.from({length:size},randomGem));
- while(findMatches().length){
+ score=0;
+ moves=moveLimits[level-1];
+ selected=null;
+ busy=false;
+
+ board=Array.from({length:size},()=> 
+  Array.from({length:size},randomGem)
+ );
+
+ let attempts=0;
+ while(findMatches().length && attempts<100){
   findMatches().forEach(([r,c])=>board[r][c]=randomGem());
+  attempts++;
  }
+
  document.getElementById("overlay").style.display="none";
- document.getElementById("message").textContent="Match 3 gems to collect treasure!";
+ document.getElementById("message").textContent=
+ "Match 3 gems to collect treasure!";
  update();
 }
 
@@ -180,18 +210,28 @@ function update(){
  document.getElementById("moves").textContent=moves;
  document.getElementById("target").textContent=targets[level-1];
  document.getElementById("levelName").textContent="LEVEL "+level;
+
  document.getElementById("stars").textContent=
- score>=targets[level-1]?"★★★":score>=targets[level-1]*.65?"★★☆":score>=targets[level-1]*.3?"★☆☆":"☆☆☆";
- document.getElementById("progress").style.width=Math.min(100,score/targets[level-1]*100)+"%";
+ score>=targets[level-1]?"★★★":
+ score>=targets[level-1]*.65?"★★☆":
+ score>=targets[level-1]*.3?"★☆☆":"☆☆☆";
+
+ document.getElementById("progress").style.width=
+ Math.min(100,score/targets[level-1]*100)+"%";
 
  const el=document.getElementById("board");
  el.innerHTML="";
+
  for(let r=0;r<size;r++){
   for(let c=0;c<size;c++){
-   let cell=document.createElement("div");
+   const cell=document.createElement("div");
    cell.className="cell";
    cell.textContent=board[r][c]||"";
-   if(selected&&selected.r===r&&selected.c===c)cell.classList.add("selected");
+
+   if(selected && selected.r===r && selected.c===c){
+    cell.classList.add("selected");
+   }
+
    cell.onclick=()=>tap(r,c);
    el.appendChild(cell);
   }
@@ -199,42 +239,87 @@ function update(){
 }
 
 function tap(r,c){
- if(busy||moves<=0)return;
- if(!selected){selected={r,c};update();return}
+ if(busy || moves<=0)return;
+
+ if(!selected){
+  selected={r,c};
+  update();
+  return;
+ }
+
  const a=selected;
+
  if(Math.abs(a.r-r)+Math.abs(a.c-c)!==1){
-  selected={r,c};update();return;
+  selected={r,c};
+  update();
+  return;
  }
+
  selected=null;
- [board[a.r][a.c],board[r][c]]=[board[r][c],board[a.r][a.c]];
+
+ [board[a.r][a.c],board[r][c]]=
+ [board[r][c],board[a.r][a.c]];
+
  if(!findMatches().length){
-  [board[a.r][a.c],board[r][c]]=[board[r][c],board[a.r][a.c]];
-  document.getElementById("message").textContent="No match! Try another pair.";
-  update();return;
+  [board[a.r][a.c],board[r][c]]=
+  [board[r][c],board[a.r][a.c]];
+
+  document.getElementById("message").textContent=
+  "No match! Try another pair.";
+
+  update();
+  return;
  }
- moves--;busy=true;playTone(600);update();
- clearMatches();
+
+ moves--;
+ busy=true;
+ playTone(600);
+ update();
+
+ resolveMatches(gameId,0);
 }
 
-function clearMatches(){
- let matches=findMatches();
- if(!matches.length){
-  busy=false;update();checkGame();return;
+function resolveMatches(id,cascade){
+ if(id!==gameId)return;
+
+ const matches=findMatches();
+
+ if(!matches.length || cascade>=12){
+  busy=false;
+  update();
+  checkGame();
+  return;
  }
+
  score+=matches.length*10;
- matches.forEach(([r,c])=>board[r][c]=null);
+
+ matches.forEach(([r,c])=>{
+  board[r][c]=null;
+ });
+
  for(let c=0;c<size;c++){
-  let items=[];
-  for(let r=size-1;r>=0;r--)if(board[r][c])items.push(board[r][c]);
-  for(let r=size-1;r>=0;r--)board[r][c]=items[size-1-r]||randomGem();
+  const items=[];
+
+  for(let r=size-1;r>=0;r--){
+   if(board[r][c]!==null)items.push(board[r][c]);
+  }
+
+  for(let r=size-1;r>=0;r--){
+   board[r][c]=items[size-1-r]||randomGem();
+  }
  }
+
  playTone(750);
  update();
- setTimeout(clearMatches,180);
+
+ setTimeout(()=>{
+  resolveMatches(id,cascade+1);
+ },120);
 }
 
 function starsCount(){
- return score>=targets[level-1]*1.5?3:score>=targets[level-1]*1.15?2:1;
+ return score>=targets[level-1]*1.5?3:
+ score>=targets[level-1]*1.15?2:1;
 }
 
 function checkGame(){
@@ -244,25 +329,37 @@ function checkGame(){
   localStorage.setItem("tf_unlocked",unlocked);
   showResult(true);
  }else if(moves<=0){
-  busy=true;showResult(false);
+  busy=true;
+  showResult(false);
  }
 }
 
 function showResult(won){
  document.getElementById("overlay").style.display="flex";
  document.getElementById("modalIcon").textContent=won?"🏆":"💔";
- document.getElementById("modalTitle").textContent=won?"LEVEL COMPLETE!":"TRY AGAIN!";
- document.getElementById("modalStars").textContent=won?"★".repeat(starsCount())+"☆".repeat(3-starsCount()):"☆☆☆";
- document.getElementById("modalText").textContent=won?
- "Amazing! You earned "+score+" points and opened a treasure!":
+ document.getElementById("modalTitle").textContent=
+ won?"LEVEL COMPLETE!":"TRY AGAIN!";
+
+ document.getElementById("modalStars").textContent=
+ won?"★".repeat(starsCount())+"☆".repeat(3-starsCount()):"☆☆☆";
+
+ document.getElementById("modalText").textContent=
+ won?"Amazing! You earned "+score+" points!":
  "You scored "+score+" points. Try once more!";
- document.getElementById("modalButton").textContent=won?
- (level===5?"Play Again ➜":"Next Level ➜"):"Retry Level ↻";
+
+ const b=document.getElementById("modalButton");
+ b.style.display="inline-block";
+ b.textContent=won?
+ (level===5?"Play Again ➜":"Next Level ➜"):
+ "Retry Level ↻";
 }
 
 function nextLevel(){
- if(score<targets[level-1]){startLevel(level);return}
- startLevel(level===5?1:Math.min(5,level+1));
+ if(score<targets[level-1]){
+  startLevel(level);
+  return;
+ }
+ startLevel(level===5?1:level+1);
 }
 
 function closeModal(){
@@ -275,31 +372,39 @@ function showLevels(){
  document.getElementById("modalIcon").textContent="🗺";
  document.getElementById("modalTitle").textContent="LEVEL MAP";
  document.getElementById("modalStars").textContent="Choose your level";
- document.getElementById("modalText").textContent="Complete levels to unlock more adventures.";
+ document.getElementById("modalText").textContent=
+ "Complete levels to unlock more adventures.";
+
  const button=document.getElementById("modalButton");
  button.style.display="none";
+
  const old=document.getElementById("levelButtons");
  if(old)old.remove();
+
  const wrap=document.createElement("div");
  wrap.id="levelButtons";
+
  for(let i=1;i<=5;i++){
-  let b=document.createElement("button");
+  const b=document.createElement("button");
   b.textContent=i<=unlocked?"LEVEL "+i:"🔒 "+i;
   b.className=i<=unlocked?"":"locked";
   b.disabled=i>unlocked;
   b.onclick=()=>startLevel(i);
   wrap.appendChild(b);
  }
+
  document.querySelector(".modal").insertBefore(wrap,button);
 }
 
 function toggleSound(){
  sound=!sound;
- document.getElementById("soundBtn").textContent=sound?"🔊 Sound ON":"🔇 Sound OFF";
+ document.getElementById("soundBtn").textContent=
+ sound?"🔊 Sound ON":"🔇 Sound OFF";
  playTone();
 }
 
 startLevel(1);
+   
 </script>
 </body>
 </html>
