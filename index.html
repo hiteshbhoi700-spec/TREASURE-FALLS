@@ -1,0 +1,305 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TREASURE FALLS</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:15px 10px;min-height:100vh;
+ background:linear-gradient(160deg,#071c36,#07566b,#092c49);
+ color:white;text-align:center;font-family:Arial,sans-serif
+}
+h1{color:#ffdb75;margin:12px 0 4px;font-size:30px}
+.sub{color:#b9e7f5;font-size:13px}
+.top{max-width:420px;margin:15px auto;display:flex;justify-content:space-between;align-items:center}
+.top button,.btn{
+ background:#f7bd4b;color:#342000;border:0;
+ border-radius:12px;padding:11px 15px;font-weight:bold
+}
+.panel{
+ max-width:420px;margin:auto;padding:14px;
+ border:1px solid #ffffff30;border-radius:20px;
+ background:linear-gradient(145deg,#ffffff20,#ffffff08);
+ box-shadow:0 10px 35px #0005
+}
+.level{color:#ffdf83;font-weight:bold;font-size:19px;margin:8px}
+.stats{display:flex;gap:7px}
+.stat{flex:1;background:#092b48;padding:12px 4px;border-radius:12px}
+.stat small{display:block;color:#a8d9ea;font-size:11px}
+.stat strong{display:block;font-size:22px;color:#ffdb75;margin-top:5px}
+.goalbar{height:9px;background:#12344b;border-radius:10px;margin:15px 2px;overflow:hidden}
+#progress{height:100%;width:0;background:linear-gradient(90deg,#ffe26c,#ff9f32);transition:.3s}
+#board{
+ display:grid;grid-template-columns:repeat(8,1fr);
+ gap:4px;margin:14px auto;max-width:360px
+}
+.cell{
+ aspect-ratio:1;border-radius:9px;
+ background:linear-gradient(145deg,#24627c,#10334f);
+ display:grid;place-items:center;
+ font-size:clamp(19px,6vw,29px);
+ cursor:pointer;user-select:none;
+ border:1px solid #ffffff18;
+ transition:transform .15s,background .15s
+}
+.cell.selected{outline:3px solid #ffe27b;transform:scale(.91)}
+.cell.matched{animation:pop .22s ease}
+@keyframes pop{50%{transform:scale(.5);opacity:.3}}
+#message{min-height:25px;color:#ffe18a;font-weight:bold;font-size:14px}
+.stars{font-size:25px;letter-spacing:7px;color:#ffd75e;margin:8px}
+.controls{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:12px}
+button{cursor:pointer}
+button:active{transform:scale(.96)}
+.footer{font-size:11px;color:#a8d5e5;margin:16px}
+#overlay{
+ display:none;position:fixed;inset:0;z-index:5;
+ background:#001526dd;align-items:center;justify-content:center;padding:20px
+}
+.modal{
+ width:100%;max-width:340px;background:linear-gradient(150deg,#15516a,#09233f);
+ border:2px solid #e8c66e;border-radius:22px;padding:25px 15px;
+ box-shadow:0 15px 60px #0008
+}
+.modal h2{color:#ffdb75}
+.modal .big{font-size:55px}
+#levelButtons{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin:12px}
+#levelButtons button{min-width:42px;padding:10px;border-radius:9px;border:0;background:#22526c;color:white}
+#levelButtons button.locked{opacity:.4}
+</style>
+</head>
+<body>
+
+<h1>💎 TREASURE FALLS</h1>
+<div class="sub">A World of Mystery & Treasures</div>
+
+<div class="top">
+ <button onclick="showLevels()">🗺 Levels</button>
+ <button onclick="toggleSound()" id="soundBtn">🔊 Sound ON</button>
+</div>
+
+<div class="panel">
+ <div class="level" id="levelName">LEVEL 1</div>
+ <div class="stars" id="stars">☆☆☆</div>
+
+ <div class="stats">
+  <div class="stat"><small>SCORE</small><strong id="score">0</strong></div>
+  <div class="stat"><small>MOVES</small><strong id="moves">25</strong></div>
+  <div class="stat"><small>TARGET</small><strong id="target">500</strong></div>
+ </div>
+
+ <div class="goalbar"><div id="progress"></div></div>
+ <div id="board"></div>
+ <div id="message">Match 3 gems to collect treasure!</div>
+
+ <div class="controls">
+  <button class="btn" onclick="startLevel(level)">↻ Restart</button>
+  <button class="btn" onclick="showLevels()">🗺 Map</button>
+ </div>
+</div>
+
+<div class="footer">Explore • Match • Collect • Discover</div>
+
+<div id="overlay">
+ <div class="modal">
+  <div class="big" id="modalIcon">🏆</div>
+  <h2 id="modalTitle">LEVEL COMPLETE!</h2>
+  <div class="stars" id="modalStars">★★★</div>
+  <p id="modalText">You found the treasure!</p>
+  <button class="btn" id="modalButton" onclick="nextLevel()">Next Level ➜</button>
+  <br><br>
+  <button class="btn" onclick="closeModal()">Continue Playing</button>
+ </div>
+</div>
+
+<script>
+const gems=["💎","🔴","🟢","🟡","🔵","🟣"];
+const size=8;
+const targets=[500,800,1100,1500,2000];
+const moveLimits=[25,24,23,22,20];
+
+let board=[];
+let score=0,moves=25,level=1;
+let selected=null,busy=false,sound=true;
+let unlocked=Number(localStorage.getItem("tf_unlocked")||1);
+let audio=null;
+
+function playTone(freq=500){
+ if(!sound)return;
+ try{
+  audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+  const osc=audio.createOscillator();
+  const gain=audio.createGain();
+  osc.frequency.value=freq;
+  gain.gain.value=.045;
+  osc.connect(gain);gain.connect(audio.destination);
+  osc.start();gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.15);
+  osc.stop(audio.currentTime+.15);
+ }catch(e){}
+}
+function randomGem(){return gems[Math.floor(Math.random()*gems.length)]}
+
+function findMatches(){
+ let found=new Set();
+ for(let r=0;r<size;r++){
+  for(let c=0;c<size-2;c++){
+   if(board[r][c]&&board[r][c]===board[r][c+1]&&board[r][c]===board[r][c+2]){
+    let k=c;
+    while(k<size&&board[r][k]===board[r][c])found.add(r+","+k++);
+   }
+  }
+ }
+ for(let c=0;c<size;c++){
+  for(let r=0;r<size-2;r++){
+   if(board[r][c]&&board[r][c]===board[r+1][c]&&board[r][c]===board[r+2][c]){
+    let k=r;
+    while(k<size&&board[k][c]===board[r][c])found.add(k+","+c);
+   }
+  }
+ }
+ return [...found].map(x=>x.split(",").map(Number));
+}
+
+function startLevel(n){
+ level=Math.min(5,Math.max(1,n));
+ score=0;moves=moveLimits[level-1];
+ selected=null;busy=false;
+ board=Array.from({length:size},()=>Array.from({length:size},randomGem));
+ while(findMatches().length){
+  findMatches().forEach(([r,c])=>board[r][c]=randomGem());
+ }
+ document.getElementById("overlay").style.display="none";
+ document.getElementById("message").textContent="Match 3 gems to collect treasure!";
+ update();
+}
+
+function update(){
+ document.getElementById("score").textContent=score;
+ document.getElementById("moves").textContent=moves;
+ document.getElementById("target").textContent=targets[level-1];
+ document.getElementById("levelName").textContent="LEVEL "+level;
+ document.getElementById("stars").textContent=
+ score>=targets[level-1]?"★★★":score>=targets[level-1]*.65?"★★☆":score>=targets[level-1]*.3?"★☆☆":"☆☆☆";
+ document.getElementById("progress").style.width=Math.min(100,score/targets[level-1]*100)+"%";
+
+ const el=document.getElementById("board");
+ el.innerHTML="";
+ for(let r=0;r<size;r++){
+  for(let c=0;c<size;c++){
+   let cell=document.createElement("div");
+   cell.className="cell";
+   cell.textContent=board[r][c]||"";
+   if(selected&&selected.r===r&&selected.c===c)cell.classList.add("selected");
+   cell.onclick=()=>tap(r,c);
+   el.appendChild(cell);
+  }
+ }
+}
+
+function tap(r,c){
+ if(busy||moves<=0)return;
+ if(!selected){selected={r,c};update();return}
+ const a=selected;
+ if(Math.abs(a.r-r)+Math.abs(a.c-c)!==1){
+  selected={r,c};update();return;
+ }
+ selected=null;
+ [board[a.r][a.c],board[r][c]]=[board[r][c],board[a.r][a.c]];
+ if(!findMatches().length){
+  [board[a.r][a.c],board[r][c]]=[board[r][c],board[a.r][a.c]];
+  document.getElementById("message").textContent="No match! Try another pair.";
+  update();return;
+ }
+ moves--;busy=true;playTone(600);update();
+ clearMatches();
+}
+
+function clearMatches(){
+ let matches=findMatches();
+ if(!matches.length){
+  busy=false;update();checkGame();return;
+ }
+ score+=matches.length*10;
+ matches.forEach(([r,c])=>board[r][c]=null);
+ for(let c=0;c<size;c++){
+  let items=[];
+  for(let r=size-1;r>=0;r--)if(board[r][c])items.push(board[r][c]);
+  for(let r=size-1;r>=0;r--)board[r][c]=items[size-1-r]||randomGem();
+ }
+ playTone(750);
+ update();
+ setTimeout(clearMatches,180);
+}
+
+function starsCount(){
+ return score>=targets[level-1]*1.5?3:score>=targets[level-1]*1.15?2:1;
+}
+
+function checkGame(){
+ if(score>=targets[level-1]){
+  busy=true;
+  unlocked=Math.max(unlocked,Math.min(5,level+1));
+  localStorage.setItem("tf_unlocked",unlocked);
+  showResult(true);
+ }else if(moves<=0){
+  busy=true;showResult(false);
+ }
+}
+
+function showResult(won){
+ document.getElementById("overlay").style.display="flex";
+ document.getElementById("modalIcon").textContent=won?"🏆":"💔";
+ document.getElementById("modalTitle").textContent=won?"LEVEL COMPLETE!":"TRY AGAIN!";
+ document.getElementById("modalStars").textContent=won?"★".repeat(starsCount())+"☆".repeat(3-starsCount()):"☆☆☆";
+ document.getElementById("modalText").textContent=won?
+ "Amazing! You earned "+score+" points and opened a treasure!":
+ "You scored "+score+" points. Try once more!";
+ document.getElementById("modalButton").textContent=won?
+ (level===5?"Play Again ➜":"Next Level ➜"):"Retry Level ↻";
+}
+
+function nextLevel(){
+ if(score<targets[level-1]){startLevel(level);return}
+ startLevel(level===5?1:Math.min(5,level+1));
+}
+
+function closeModal(){
+ document.getElementById("overlay").style.display="none";
+ busy=false;
+}
+
+function showLevels(){
+ document.getElementById("overlay").style.display="flex";
+ document.getElementById("modalIcon").textContent="🗺";
+ document.getElementById("modalTitle").textContent="LEVEL MAP";
+ document.getElementById("modalStars").textContent="Choose your level";
+ document.getElementById("modalText").textContent="Complete levels to unlock more adventures.";
+ const button=document.getElementById("modalButton");
+ button.style.display="none";
+ const old=document.getElementById("levelButtons");
+ if(old)old.remove();
+ const wrap=document.createElement("div");
+ wrap.id="levelButtons";
+ for(let i=1;i<=5;i++){
+  let b=document.createElement("button");
+  b.textContent=i<=unlocked?"LEVEL "+i:"🔒 "+i;
+  b.className=i<=unlocked?"":"locked";
+  b.disabled=i>unlocked;
+  b.onclick=()=>startLevel(i);
+  wrap.appendChild(b);
+ }
+ document.querySelector(".modal").insertBefore(wrap,button);
+}
+
+function toggleSound(){
+ sound=!sound;
+ document.getElementById("soundBtn").textContent=sound?"🔊 Sound ON":"🔇 Sound OFF";
+ playTone();
+}
+
+startLevel(1);
+</script>
+</body>
+</html>
