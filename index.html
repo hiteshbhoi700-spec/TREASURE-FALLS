@@ -237,47 +237,20 @@ function update(){
   }
  }
 }
-
 function tap(r,c){
+ alert("TEST 1: Gem touch detected!");
+
  if(busy || moves<=0)return;
 
- if(!selected){
-  selected={r,c};
-  update();
-  return;
- }
+ selected={r,c};
 
- const a=selected;
+ alert("TEST 2: Updating game screen!");
 
- if(Math.abs(a.r-r)+Math.abs(a.c-c)!==1){
-  selected={r,c};
-  update();
-  return;
- }
-
- selected=null;
-
- [board[a.r][a.c],board[r][c]]=
- [board[r][c],board[a.r][a.c]];
-
- if(!findMatches().length){
-  [board[a.r][a.c],board[r][c]]=
-  [board[r][c],board[a.r][a.c]];
-
-  document.getElementById("message").textContent=
-  "No match! Try another pair.";
-
-  update();
-  return;
- }
-
- moves--;
- busy=true;
- playTone(600);
  update();
 
- resolveMatches(gameId,0);
+ alert("TEST 3: Screen updated successfully!");
 }
+
 
 function resolveMatches(id,cascade){
  if(id!==gameId)return;
